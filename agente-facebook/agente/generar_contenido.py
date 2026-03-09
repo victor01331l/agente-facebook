@@ -1,157 +1,123 @@
 """
-Paso 5: Publica en Facebook simulando comportamiento humano natural.
-- Delay aleatorio antes de publicar
-- Alterna entre solo foto, solo video, o ambos
-- Varía el formato del caption
-- Nunca publica exactamente igual dos veces
+Paso 1: Genera frase + título + metadatos con Groq (Llama 3.3 70B).
+Todas las categorías tienen Unsplash de respaldo por si fal.ai no tiene saldo.
 """
-import os, json, requests, time, random
+import os, json, random
 from datetime import datetime
+from groq import Groq
 
-TOKEN   = os.environ["FB_PAGE_TOKEN"]
-PAGE_ID = os.environ["FB_PAGE_ID"]
-BASE    = f"https://graph.facebook.com/v19.0/{PAGE_ID}"
+client = Groq(api_key=os.environ["GROQ_API_KEY"])
 
+# Todas las categorías tienen query de Unsplash como respaldo
+CATEGORIAS = [
+    {
+        "nombre": "motivacion",
+        "fuente": "unsplash",
+        "query": "golden sunrise mountain inspiration",
+        "query_respaldo": "sunrise sky inspiration"
+    },
+    {
+        "nombre": "filosofia",
+        "fuente": "fal",
+        "estilo": "ancient greek marble temple, golden hour, cinematic, epic",
+        "query_respaldo": "ancient ruins stone architecture dramatic sky"
+    },
+    {
+        "nombre": "guerrero",
+        "fuente": "fal",
+        "estilo": "spartan warrior dark armor, dramatic moody lighting, epic cinematic",
+        "query_respaldo": "dark dramatic storm mountains warrior"
+    },
+    {
+        "nombre": "amor_propio",
+        "fuente": "unsplash",
+        "query": "peaceful nature flowers bloom calm light",
+        "query_respaldo": "flowers nature peaceful calm"
+    },
+    {
+        "nombre": "financiero",
+        "fuente": "unsplash",
+        "query": "modern city skyline business tower sunset",
+        "query_respaldo": "city buildings architecture success"
+    },
+    {
+        "nombre": "poesia",
+        "fuente": "fal",
+        "estilo": "surreal dreamlike forest mist, ethereal soft colors, artistic",
+        "query_respaldo": "misty forest fog ethereal nature"
+    },
+    {
+        "nombre": "liderazgo",
+        "fuente": "unsplash",
+        "query": "mountain summit clouds achievement sky",
+        "query_respaldo": "mountain peak summit sky"
+    },
+    {
+        "nombre": "exito",
+        "fuente": "fal",
+        "estilo": "powerful storm lightning over ocean, dramatic dark cinematic 4k",
+        "query_respaldo": "dramatic storm ocean lightning power"
+    },
+]
 
-def espera_humana():
-    """
-    Espera un tiempo aleatorio antes de publicar.
-    Simula que una persona abrió Facebook y decidió publicar.
-    Entre 30 segundos y 4 minutos de delay natural.
-    """
-    segundos = random.randint(30, 240)
-    print(f"⏳ Esperando {segundos}s antes de publicar (comportamiento natural)...")
-    time.sleep(segundos)
+TEMAS = {
+    "motivacion":  ["El esfuerzo diario", "No te rindas", "Tu momento es ahora", "Levántate más fuerte"],
+    "filosofia":   ["Sabiduría estoica", "Marco Aurelio", "Epicteto y la libertad", "Sócrates y la duda"],
+    "guerrero":    ["La disciplina es libertad", "El dolor templa el alma", "Forja tu carácter", "Suda en el entrenamiento"],
+    "amor_propio": ["Cuídate primero", "No te castigues", "Mereces lo mejor", "Tu paz es sagrada"],
+    "financiero":  ["Mentalidad de abundancia", "Invierte en ti", "El tiempo es dinero", "Piensa a largo plazo"],
+    "poesia":      ["Cicatrices que iluminan", "El alma resiliente", "Palabras que sanan", "La noche antes del alba"],
+    "liderazgo":   ["El que sirve lidera", "Tu ejemplo es tu voz", "Decisiones difíciles", "El peso de guiar"],
+    "exito":       ["Consistencia sobre intensidad", "El proceso importa", "Cada día cuenta", "Persiste cuando duele"],
+}
 
+def obtener_categoria():
+    dia  = datetime.now().timetuple().tm_yday
+    slot = datetime.now().hour // 5
+    return CATEGORIAS[(dia * 5 + slot) % len(CATEGORIAS)]
 
-def construir_caption(contenido):
-    """
-    Genera el caption con variaciones naturales.
-    No siempre el mismo formato — como lo haría una persona real.
-    """
-    frase  = contenido.get("frase", "")
-    sub    = contenido.get("subtitulo")
-    tags   = contenido.get("hashtags", "#motivacion")
+def generar_contenido():
+    categoria = obtener_categoria()
+    tema = random.choice(TEMAS[categoria["nombre"]])
 
-    # 4 estilos de caption diferentes — rota aleatoriamente
-    estilo = random.randint(1, 4)
+    prompt = f"""Eres experto en contenido motivacional en español para Facebook.
+Tema: {tema} | Categoría: {categoria["nombre"]}
 
-    if estilo == 1:
-        # Estilo directo
-        caption = frase
-        if sub:
-            caption += f"\n\n— {sub}"
-        caption += f"\n.\n.\n{tags}"
+Responde SOLO con este JSON válido (sin markdown, sin texto extra):
+{{
+  "titulo": "3-5 palabras en MAYÚSCULAS para el encabezado. Ej: SOBRE LA DISCIPLINA",
+  "frase": "Frase poderosa y original. Máximo 35 palabras. 2-4 líneas. Sin clichés. Ortografía perfecta con tildes.",
+  "subtitulo": "Frase de cierre breve o atribución. Puede ser null.",
+  "hashtags": "#motivacion #mentalidad #reflexion #exito #superacion #frases #crecimiento #vida"
+}}
 
-    elif estilo == 2:
-        # Estilo con pregunta al inicio
-        preguntas = [
-            "¿Qué piensas de esto? 👇",
-            "Comparte si te llegó al alma 🙌",
-            "¿Estás de acuerdo? 💬",
-            "Guarda esto para cuando lo necesites 🔖",
-            "Etiqueta a alguien que necesita leer esto 👇"
-        ]
-        caption = f"{random.choice(preguntas)}\n\n{frase}"
-        if sub:
-            caption += f"\n\n— {sub}"
-        caption += f"\n.\n{tags}"
+REGLAS:
+- Tildes correctas: é á ó ú ñ í
+- Original, no clichés como 'el cielo es el límite'
+- Que impacte desde la primera línea
+- Tono profundo, no cursi"""
 
-    elif estilo == 3:
-        # Estilo minimalista sin hashtags al final
-        caption = frase
-        if sub:
-            caption += f"\n\n✨ {sub}"
-        # Hashtags mezclados dentro del texto
-        caption += f"\n\n{tags}"
+    resp = client.chat.completions.create(
+        model="llama-3.3-70b-versatile",
+        messages=[{"role": "user", "content": prompt}],
+        temperature=0.85,
+        max_tokens=400
+    )
 
-    else:
-        # Estilo con emoji de apertura
-        emojis = ["💡", "🔥", "⚡", "🌟", "💪", "🧠", "✨", "🎯"]
-        emoji  = random.choice(emojis)
-        caption = f"{emoji} {frase}"
-        if sub:
-            caption += f"\n\n{sub}"
-        caption += f"\n.\n{tags}"
+    texto = resp.choices[0].message.content.strip()
+    for tag in ["```json", "```"]:
+        texto = texto.replace(tag, "")
 
-    return caption
+    datos = json.loads(texto.strip())
+    datos["categoria"] = categoria
 
+    with open("contenido.json", "w", encoding="utf-8") as f:
+        json.dump(datos, f, ensure_ascii=False, indent=2)
 
-def decidir_que_publicar():
-    """
-    No siempre publica foto + video. Varía como lo haría una persona.
-    - 40% solo foto
-    - 30% solo video/reel
-    - 30% ambos
-    """
-    opciones = ["foto", "video", "ambos", "foto", "ambos", "video", "foto", "ambos", "foto", "video"]
-    return random.choice(opciones)
-
-
-def publicar_foto(caption):
-    print("📸 Publicando imagen...")
-    with open("imagen_final.jpg", "rb") as f:
-        resp = requests.post(
-            f"{BASE}/photos",
-            data={"caption": caption, "access_token": TOKEN},
-            files={"source": f}
-        )
-    data = resp.json()
-    if "id" in data:
-        print(f"✅ Foto publicada — ID: {data['id']}")
-        return True
-    else:
-        print(f"❌ Error foto: {data}")
-        return False
-
-
-def publicar_video(caption):
-    print("🎬 Publicando Reel...")
-    with open("video_final.mp4", "rb") as f:
-        resp = requests.post(
-            f"{BASE}/videos",
-            data={
-                "description": caption,
-                "access_token": TOKEN,
-                "published": "true"
-            },
-            files={"source": f}
-        )
-    data = resp.json()
-    if "id" in data:
-        print(f"✅ Reel publicado — ID: {data['id']}")
-        return True
-    else:
-        print(f"❌ Error Reel: {data}")
-        return False
-
+    print(f"✅ Contenido generado")
+    print(f"   Título : {datos['titulo']}")
+    print(f"   Frase  : {datos['frase'][:60]}...")
+    print(f"   Fuente : {categoria['fuente']} (respaldo: Unsplash)")
 
 if __name__ == "__main__":
-    with open("contenido.json", "r", encoding="utf-8") as f:
-        contenido = json.load(f)
-
-    caption = construir_caption(contenido)
-    print(f"\n📝 Caption generado:\n{caption}\n")
-
-    # Espera natural antes de publicar
-    espera_humana()
-
-    # Decidir qué publicar esta vez
-    que_publicar = decidir_que_publicar()
-    print(f"📋 Decisión: publicar → {que_publicar}")
-
-    if que_publicar == "foto":
-        publicar_foto(caption)
-
-    elif que_publicar == "video":
-        publicar_video(caption)
-
-    else:  # ambos
-        publicar_foto(caption)
-        # Pausa entre publicaciones como lo haría una persona
-        pausa = random.randint(60, 180)
-        print(f"⏳ Pausa de {pausa}s entre foto y video...")
-        time.sleep(pausa)
-        publicar_video(caption)
-
-    print("\n🎉 Publicación completada")
+    generar_contenido()
