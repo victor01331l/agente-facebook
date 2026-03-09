@@ -1,15 +1,17 @@
 """
-Paso 2: Decide la fuente de imagen según la categoría del contenido.
-- Unsplash → fotos reales profesionales (GRATIS)
-- fal.ai FLUX.1-schnell → imágenes AI épicas ($0.003 c/u)
+Paso 2: Decide y descarga la imagen de fondo.
+- Intenta fal.ai primero si la categoría lo requiere
+- Si fal.ai falla (sin saldo o error) → usa Unsplash automáticamente
+- 100% de posts funcionan siempre, con o sin saldo en fal.ai
 """
 import os, json, requests
 
 UNSPLASH_KEY = os.environ["UNSPLASH_ACCESS_KEY"]
-FAL_KEY = os.environ["FAL_KEY"]
+FAL_KEY      = os.environ.get("FAL_KEY", "")
+
 
 def descargar_unsplash(query):
-    """Foto real profesional de Unsplash. 50 requests/hora gratis."""
+    """Foto real profesional de Unsplash. Gratis siempre."""
     print(f"🖼️  Unsplash: buscando '{query}'...")
 
     resp = requests.get(
@@ -27,46 +29,44 @@ def descargar_unsplash(query):
     if "errors" in data:
         raise Exception(f"Error Unsplash: {data['errors']}")
 
-    img_url = data["urls"]["regular"]  # 1080px ancho
+    img_url  = data["urls"]["regular"]
     img_resp = requests.get(img_url, timeout=30)
 
     with open("fondo_raw.jpg", "wb") as f:
         f.write(img_resp.content)
 
-    print(f"✅ Foto de {data['user']['name']} (Unsplash, gratis)")
+    print(f"✅ Foto de {data['user']['name']} descargada (Unsplash, gratis)")
 
 
 def generar_fal_flux(estilo):
     """
-    Imagen AI con FLUX.1-schnell. Costo: $0.003 por imagen.
-    Sin texto ni letras en el resultado — el texto lo pone Pillow.
+    Imagen AI con FLUX.1-schnell ($0.003).
+    Lanza excepción si falla para activar el respaldo.
     """
     print(f"🎨 fal.ai FLUX: generando fondo épico...")
 
+    if not FAL_KEY:
+        raise Exception("FAL_KEY no configurada")
+
     prompt = (
         f"{estilo}, "
-        "NO text, NO words, NO letters, NO writing, NO numbers, "
-        "ultra high quality, cinematic composition, 4k, "
-        "dramatic professional lighting, photorealistic"
+        "NO text, NO words, NO letters, NO writing, "
+        "ultra high quality, cinematic, 4k, dramatic lighting"
     )
 
-    headers = {
-        "Authorization": f"Key {FAL_KEY}",
-        "Content-Type": "application/json"
-    }
-    payload = {
-        "prompt": prompt,
-        "image_size": "portrait_4_3",
-        "num_inference_steps": 4,
-        "num_images": 1,
-        "enable_safety_checker": True
-    }
-
-    # Enviar solicitud
     resp = requests.post(
         "https://fal.run/fal-ai/flux/schnell",
-        headers=headers,
-        json=payload,
+        headers={
+            "Authorization": f"Key {FAL_KEY}",
+            "Content-Type": "application/json"
+        },
+        json={
+            "prompt": prompt,
+            "image_size": "portrait_4_3",
+            "num_inference_steps": 4,
+            "num_images": 1,
+            "enable_safety_checker": True
+        },
         timeout=60
     )
     result = resp.json()
@@ -74,7 +74,7 @@ def generar_fal_flux(estilo):
     if "images" not in result or not result["images"]:
         raise Exception(f"Error fal.ai: {result}")
 
-    img_url = result["images"][0]["url"]
+    img_url  = result["images"][0]["url"]
     img_resp = requests.get(img_url, timeout=30)
 
     with open("fondo_raw.jpg", "wb") as f:
@@ -87,12 +87,22 @@ def seleccionar_y_descargar():
     with open("contenido.json", "r", encoding="utf-8") as f:
         contenido = json.load(f)
 
-    cat = contenido["categoria"]
+    cat             = contenido["categoria"]
+    fuente          = cat["fuente"]
+    query_respaldo  = cat.get("query_respaldo", "nature landscape beautiful")
 
-    if cat["fuente"] == "unsplash":
+    if fuente == "unsplash":
+        # Categoría Unsplash — directo, sin pasar por fal.ai
         descargar_unsplash(cat["query"])
+
     else:
-        generar_fal_flux(cat["estilo"])
+        # Categoría fal.ai — intenta, si falla usa Unsplash de respaldo
+        try:
+            generar_fal_flux(cat["estilo"])
+        except Exception as e:
+            print(f"⚠️  fal.ai no disponible ({e})")
+            print(f"🔄 Usando Unsplash de respaldo...")
+            descargar_unsplash(query_respaldo)
 
 
 if __name__ == "__main__":
