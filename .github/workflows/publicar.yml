@@ -2,7 +2,13 @@ name: Agente IA Facebook
 
 on:
   schedule:
-    - cron: '0 12,15,18,22,1 * * *'
+    # Horas base con variación aleatoria aplicada en el script
+    # 5 veces al día distribuidas naturalmente
+    - cron: '0 12 * * *'   # Post 1
+    - cron: '0 15 * * *'   # Post 2
+    - cron: '0 18 * * *'   # Post 3
+    - cron: '0 21 * * *'   # Post 4
+    - cron: '0 0  * * *'   # Post 5
   workflow_dispatch:
 
 jobs:
@@ -10,26 +16,42 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+
       - name: Instalar dependencias
         run: pip install -r agente-facebook/requirements.txt
+
       - name: Instalar FFmpeg
         run: sudo apt-get install -y ffmpeg
+
+      - name: Descargar fuentes tipográficas
+        run: |
+          mkdir -p agente-facebook/assets/fonts
+          wget -q "https://github.com/google/fonts/raw/main/ofl/cinzel/Cinzel%5Bwght%5D.ttf" \
+               -O agente-facebook/assets/fonts/Cinzel-Bold.ttf || true
+          wget -q "https://github.com/google/fonts/raw/main/apache/opensans/OpenSans%5Bwdth,wght%5D.ttf" \
+               -O agente-facebook/assets/fonts/OpenSans.ttf || true
+
       - name: Paso 1 - Generar contenido
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
         run: python agente-facebook/agente/generar_contenido.py
+
       - name: Paso 2 - Seleccionar imagen
         env:
           FAL_KEY: ${{ secrets.FAL_KEY }}
           UNSPLASH_ACCESS_KEY: ${{ secrets.UNSPLASH_ACCESS_KEY }}
         run: python agente-facebook/agente/seleccionar_imagen.py
+
       - name: Paso 3 - Crear imagen
         run: python agente-facebook/agente/crear_imagen.py
+
       - name: Paso 4 - Crear video
         run: python agente-facebook/agente/crear_video.py
+
       - name: Paso 5 - Publicar en Facebook
         env:
           FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
