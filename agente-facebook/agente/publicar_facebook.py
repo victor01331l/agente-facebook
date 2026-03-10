@@ -1,9 +1,9 @@
 """
-Paso 5: Publica en Facebook simulando comportamiento humano natural.
+Paso 5: Publica en Facebook simulando comportamiento humano.
+- NUNCA publica foto y video al mismo tiempo (evita posts dobles)
+- Alterna entre foto y video en días distintos
 - Delay aleatorio antes de publicar
-- Alterna entre solo foto, solo video, o ambos
-- Varía el formato del caption
-- Nunca publica exactamente igual dos veces
+- 4 estilos de caption diferentes
 """
 import os, json, requests, time, random
 from datetime import datetime
@@ -14,37 +14,27 @@ BASE    = f"https://graph.facebook.com/v19.0/{PAGE_ID}"
 
 
 def espera_humana():
-    """
-    Espera un tiempo aleatorio antes de publicar.
-    Simula que una persona abrió Facebook y decidió publicar.
-    Entre 30 segundos y 4 minutos de delay natural.
-    """
-    segundos = random.randint(30, 240)
-    print(f"⏳ Esperando {segundos}s antes de publicar (comportamiento natural)...")
+    """Espera aleatoria de 1 a 5 minutos antes de publicar."""
+    segundos = random.randint(60, 300)
+    print(f"⏳ Esperando {segundos}s antes de publicar...")
     time.sleep(segundos)
 
 
 def construir_caption(contenido):
-    """
-    Genera el caption con variaciones naturales.
-    No siempre el mismo formato — como lo haría una persona real.
-    """
-    frase  = contenido.get("frase", "")
-    sub    = contenido.get("subtitulo")
-    tags   = contenido.get("hashtags", "#motivacion")
+    """4 estilos de caption — varía cada vez."""
+    frase = contenido.get("frase", "")
+    sub   = contenido.get("subtitulo")
+    tags  = contenido.get("hashtags", "#motivacion")
 
-    # 4 estilos de caption diferentes — rota aleatoriamente
     estilo = random.randint(1, 4)
 
     if estilo == 1:
-        # Estilo directo
         caption = frase
         if sub:
             caption += f"\n\n— {sub}"
         caption += f"\n.\n.\n{tags}"
 
     elif estilo == 2:
-        # Estilo con pregunta al inicio
         preguntas = [
             "¿Qué piensas de esto? 👇",
             "Comparte si te llegó al alma 🙌",
@@ -58,18 +48,14 @@ def construir_caption(contenido):
         caption += f"\n.\n{tags}"
 
     elif estilo == 3:
-        # Estilo minimalista sin hashtags al final
         caption = frase
         if sub:
             caption += f"\n\n✨ {sub}"
-        # Hashtags mezclados dentro del texto
         caption += f"\n\n{tags}"
 
     else:
-        # Estilo con emoji de apertura
         emojis = ["💡", "🔥", "⚡", "🌟", "💪", "🧠", "✨", "🎯"]
-        emoji  = random.choice(emojis)
-        caption = f"{emoji} {frase}"
+        caption = f"{random.choice(emojis)} {frase}"
         if sub:
             caption += f"\n\n{sub}"
         caption += f"\n.\n{tags}"
@@ -77,15 +63,22 @@ def construir_caption(contenido):
     return caption
 
 
-def decidir_que_publicar():
+def decidir_formato():
     """
-    No siempre publica foto + video. Varía como lo haría una persona.
-    - 40% solo foto
-    - 30% solo video/reel
-    - 30% ambos
+    Decide si publicar foto o video — NUNCA los dos juntos.
+    Alterna basado en el día y hora para variar naturalmente.
+    - Días pares + mañana  → foto
+    - Días pares + tarde   → video
+    - Días impares + mañana → video
+    - Días impares + tarde  → foto
     """
-    opciones = ["foto", "video", "ambos", "foto", "ambos", "video", "foto", "ambos", "foto", "video"]
-    return random.choice(opciones)
+    dia  = datetime.now().timetuple().tm_yday
+    hora = datetime.now().hour
+
+    if dia % 2 == 0:
+        return "foto" if hora < 15 else "video"
+    else:
+        return "video" if hora < 15 else "foto"
 
 
 def publicar_foto(caption):
@@ -131,27 +124,18 @@ if __name__ == "__main__":
         contenido = json.load(f)
 
     caption = construir_caption(contenido)
-    print(f"\n📝 Caption generado:\n{caption}\n")
+    print(f"\n📝 Caption:\n{caption}\n")
 
-    # Espera natural antes de publicar
+    # Espera natural
     espera_humana()
 
-    # Decidir qué publicar esta vez
-    que_publicar = decidir_que_publicar()
-    print(f"📋 Decisión: publicar → {que_publicar}")
+    # Publicar UNO solo — foto O video, nunca ambos
+    formato = decidir_formato()
+    print(f"📋 Publicando como: {formato}")
 
-    if que_publicar == "foto":
+    if formato == "foto":
         publicar_foto(caption)
-
-    elif que_publicar == "video":
-        publicar_video(caption)
-
-    else:  # ambos
-        publicar_foto(caption)
-        # Pausa entre publicaciones como lo haría una persona
-        pausa = random.randint(60, 180)
-        print(f"⏳ Pausa de {pausa}s entre foto y video...")
-        time.sleep(pausa)
+    else:
         publicar_video(caption)
 
     print("\n🎉 Publicación completada")
